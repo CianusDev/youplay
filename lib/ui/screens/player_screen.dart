@@ -9,7 +9,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../data/lyrics_api.dart';
 import '../../data/models.dart';
+import '../../data/screen_awake.dart';
 import '../../l10n/l10n.dart';
+import '../../state/audio_output.dart';
 import '../../state/download_manager.dart';
 import '../../state/library_store.dart';
 import '../../state/player_controller.dart';
@@ -74,6 +76,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final dur = ref.watch(durationProvider).value ?? t.duration;
     final top = MediaQuery.paddingOf(context).top;
     final sleep = ref.watch(sleepTimerProvider);
+    final output = ref.watch(audioOutputProvider);
     // Précédent : revient au début après 3 s, sinon titre d'avant ; grisé s'il n'y a ni l'un ni l'autre.
     final canPrev = pos > const Duration(seconds: 3) || ref.watch(audioPlayerProvider).hasPrevious;
 
@@ -250,10 +253,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   child: Row(
                     children: [
                       const SizedBox(width: 12),
-                      const SikaIcon('speaker', size: 20, color: SikaColors.yellow),
+                      SikaIcon(output.external ? 'headphones' : 'speaker', size: 20, color: SikaColors.yellow),
                       const SizedBox(width: 8),
-                      Text(context.l10n.thisDevice, style: SikaText.ui(12, w: FontWeight.w700, color: SikaColors.yellow)),
-                      const Spacer(),
+                      Expanded(
+                        child: Text(output.label(context.l10n),
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: SikaText.ui(12, w: FontWeight.w700, color: SikaColors.yellow)),
+                      ),
+                      const SizedBox(width: 8),
                       // Groupe décalé d'un bloc : écarts égaux, dernière icône alignée sur « Répéter ».
                       Transform.translate(
                         offset: const Offset(10, 0),
@@ -510,7 +516,7 @@ class _LyricsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = LyricsKey(track.id, track.artist.name, track.title, track.duration);
     final lyrics = ref.watch(lyricsProvider(key));
-    const ink = SikaColors.onYellow;
+    const ink = SikaColors.text;
     final other = SikaText.lyricsOther.copyWith(color: ink.withValues(alpha: 0.4));
 
     Widget body;
@@ -545,7 +551,7 @@ class _LyricsCard extends ConsumerWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
-      decoration: BoxDecoration(color: SikaColors.yellow, borderRadius: BorderRadius.circular(SikaRadius.xl)),
+      decoration: BoxDecoration(color: SikaColors.surface, borderRadius: BorderRadius.circular(SikaRadius.xl)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -559,8 +565,8 @@ class _LyricsCard extends ConsumerWidget {
                   onTap: () => showFullLyrics(context, track, l),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: const Color(0x1F141208), borderRadius: BorderRadius.circular(8)),
-                    child: Text(context.l10n.syncApproxAdjust, style: SikaText.ui(10, w: FontWeight.w800, color: ink)),
+                    decoration: BoxDecoration(color: SikaColors.surface2, borderRadius: BorderRadius.circular(8)),
+                    child: Text(context.l10n.syncApproxAdjust, style: SikaText.ui(10, w: FontWeight.w800, color: SikaColors.yellow)),
                   ),
                 ),
               const Spacer(),
@@ -571,7 +577,7 @@ class _LyricsCard extends ConsumerWidget {
                   size: 36,
                   iconSize: 18,
                   color: ink,
-                  background: const Color(0x1F141208),
+                  background: SikaColors.surface2,
                   onTap: () => showFullLyrics(context, track, l),
                 ),
             ],
@@ -592,7 +598,7 @@ void showFullLyrics(BuildContext context, Track track, Lyrics l, {bool select = 
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: SikaColors.yellow,
+    backgroundColor: SikaColors.bg,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(SikaRadius.xl))),
     builder: (ctx) => DraggableScrollableSheet(
       expand: false,
@@ -625,6 +631,18 @@ class _FullLyricsSheetState extends State<_FullLyricsSheet> {
   late final Set<int> _selected = {
     if (widget.initialLine != null && _shareable(widget.lyrics.lines[widget.initialLine!].text)) widget.initialLine!,
   };
+
+  @override
+  void initState() {
+    super.initState();
+    ScreenAwake.keepOn(true);
+  }
+
+  @override
+  void dispose() {
+    ScreenAwake.keepOn(false);
+    super.dispose();
+  }
 
   void _enter([int? line]) => setState(() {
         _selecting = true;
@@ -660,7 +678,7 @@ class _FullLyricsSheetState extends State<_FullLyricsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    const ink = SikaColors.onYellow;
+    const ink = SikaColors.text;
     final n = _selected.length;
     return Column(
       children: [
@@ -672,7 +690,7 @@ class _FullLyricsSheetState extends State<_FullLyricsSheet> {
                   padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
                   child: Column(
                     children: [
-                      Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0x33141208), borderRadius: BorderRadius.circular(2))),
+                      Container(width: 36, height: 4, decoration: BoxDecoration(color: SikaColors.track, borderRadius: BorderRadius.circular(2))),
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -720,14 +738,14 @@ class _FullLyricsSheetState extends State<_FullLyricsSheet> {
                         onPressed: n == 0 ? null : _next,
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, 52),
-                          backgroundColor: SikaColors.onYellow,
-                          foregroundColor: SikaColors.yellow,
-                          disabledBackgroundColor: const Color(0x26141208),
+                          backgroundColor: SikaColors.yellow,
+                          foregroundColor: SikaColors.onYellow,
+                          disabledBackgroundColor: SikaColors.surface2,
                           shape: const StadiumBorder(),
                         ),
                         child: Text(
                           n == 0 ? context.l10n.tapLinesToPick : context.l10n.nextWithLines(n),
-                          style: SikaText.ui(15, w: FontWeight.w800, color: n == 0 ? ink.withValues(alpha: 0.5) : SikaColors.yellow),
+                          style: SikaText.ui(15, w: FontWeight.w800, color: n == 0 ? SikaColors.textMuted : SikaColors.onYellow),
                         ),
                       ),
                     ),
@@ -739,23 +757,23 @@ class _FullLyricsSheetState extends State<_FullLyricsSheet> {
   }
 }
 
-/// Bouton pilule sur fond jaune (lisible quel que soit le thème Material).
+/// Bouton pilule de la feuille des paroles (fond sombre).
 class _Pill extends StatelessWidget {
   const _Pill({required this.label, required this.onTap, this.icon, this.strong = false, this.semantics});
   final String label;
   final IconData? icon;
   final VoidCallback onTap;
-  final bool strong; // action mise en avant : fond noir, texte jaune
+  final bool strong; // action mise en avant : fond jaune, texte noir
   final String? semantics;
 
   @override
   Widget build(BuildContext context) {
-    final fg = strong ? SikaColors.yellow : SikaColors.onYellow;
+    final fg = strong ? SikaColors.onYellow : SikaColors.text;
     return Semantics(
       button: true,
       label: semantics ?? label,
       child: Material(
-        color: strong ? SikaColors.onYellow : const Color(0x1F141208),
+        color: strong ? SikaColors.yellow : SikaColors.surface2,
         shape: const StadiumBorder(),
         child: InkWell(
           customBorder: const StadiumBorder(),
@@ -790,7 +808,7 @@ class _LyricsControls extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const ink = SikaColors.onYellow;
+    const ink = SikaColors.text;
     final offset = ref.watch(lyricsOffsetProvider(track.id));
     final prefs = ref.read(lyricsPrefsProvider.notifier);
     final gap = lyrics.durationGap;
@@ -847,7 +865,7 @@ class _LyricsControls extends ConsumerWidget {
             child: Container(
               width: 36,
               height: 4,
-              decoration: BoxDecoration(color: const Color(0x33141208), borderRadius: BorderRadius.circular(2)),
+              decoration: BoxDecoration(color: SikaColors.track, borderRadius: BorderRadius.circular(2)),
             ),
           ),
           const SizedBox(height: 10),
@@ -1058,7 +1076,7 @@ class _LyricsViewState extends ConsumerState<_LyricsView> {
                       duration: const Duration(milliseconds: 350),
                       curve: Curves.easeOut,
                       style: (i == cur ? current : other).copyWith(
-                        color: SikaColors.onYellow.withValues(alpha: !l.synced || i == cur ? 1 : (i < cur ? 0.3 : 0.45)),
+                        color: _lineColor(synced: l.synced, index: i, current: cur),
                       ),
                       child: Text(l.lines[i].text),
                     ),
@@ -1070,6 +1088,14 @@ class _LyricsViewState extends ConsumerState<_LyricsView> {
       ),
     );
   }
+}
+
+/// Carte du lecteur et feuille plein écran (fond sombre) : ligne en cours en jaune, les autres en blanc atténué.
+Color _lineColor({required bool synced, required int index, required int current}) {
+  final active = !synced || index == current;
+  if (!synced) return SikaColors.text;
+  if (active) return SikaColors.yellow;
+  return SikaColors.text.withValues(alpha: index < current ? 0.3 : 0.5);
 }
 
 class _ArtistCard extends ConsumerWidget {
@@ -1184,7 +1210,7 @@ class _AmbientBackground extends ConsumerWidget {
   }
 }
 
-/// Ligne en mode sélection : surlignée en noir quand elle est choisie (comme Spotify).
+/// Ligne en mode sélection : surlignée en jaune quand elle est choisie (comme Spotify).
 class _SelectableLine extends StatelessWidget {
   const _SelectableLine({required this.text, required this.selected, required this.style});
   final String text;
@@ -1199,13 +1225,13 @@ class _SelectableLine extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 3),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: selected ? SikaColors.onYellow : Colors.transparent,
+        color: selected ? SikaColors.yellow : Colors.transparent,
         borderRadius: BorderRadius.circular(SikaRadius.sm),
       ),
       child: Text(
         text,
         style: style.copyWith(
-          color: selected ? SikaColors.yellow : SikaColors.onYellow.withValues(alpha: usable ? 0.55 : 0.25),
+          color: selected ? SikaColors.onYellow : SikaColors.text.withValues(alpha: usable ? 0.6 : 0.25),
         ),
       ),
     );

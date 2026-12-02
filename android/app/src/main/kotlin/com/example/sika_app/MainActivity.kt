@@ -1,11 +1,14 @@
 package com.example.sika_app
 
 import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.view.WindowManager
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -15,12 +18,15 @@ import java.io.File
 // AudioServiceActivity : nécessaire pour la lecture en arrière-plan.
 class MainActivity : AudioServiceActivity() {
     private val transfer by lazy { LibraryTransfer(this) }
+    private var outputChannel: MethodChannel? = null
+    private var outputCallback: AudioDeviceCallback? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        NewPipeBridge.register(messenger)
+        NewPipeBridge.register(messenger, applicationContext)
         transfer.register(messenger)
+        registerOutput(messenger)
 
         // Stockage public : dossier Music et indexation par la médiathèque Android.
         MethodChannel(messenger, "youplay/media").setMethodCallHandler { call, result ->
@@ -85,6 +91,21 @@ class MainActivity : AudioServiceActivity() {
             }
         }
 
+        // Écran allumé tant qu'on lit les paroles en plein écran.
+        MethodChannel(messenger, "youplay/screen").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "keepOn" -> {
+                    if (call.argument<Boolean>("on") == true) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         // Appel en cours (sonnerie, GSM, VoIP) : sert à reprendre la musique à la fin d'un appel sur MIUI.
         MethodChannel(messenger, "youplay/audio").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -95,6 +116,56 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /**
+     * Sortie audio affichée dans le lecteur : écouteurs/enceinte Bluetooth, casque filaire ou USB,
+     * sinon le haut-parleur du téléphone. Prévient Flutter à chaque branchement/débranchement.
+     */
+    private fun registerOutput(messenger: io.flutter.plugin.common.BinaryMessenger) {
+        val am = getSystemService(AUDIO_SERVICE) as AudioManager
+        val channel = MethodChannel(messenger, "youplay/output")
+        channel.setMethodCallHandler { call, result ->
+            if (call.method == "current") result.success(currentOutput(am)) else result.notImplemented()
+        }
+        outputChannel = channel
+        outputCallback?.let { am.unregisterAudioDeviceCallback(it) }
+        val cb = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = notifyOutput(am)
+            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = notifyOutput(am)
+        }
+        am.registerAudioDeviceCallback(cb, android.os.Handler(mainLooper))
+        outputCallback = cb
+    }
+
+    private fun notifyOutput(am: AudioManager) {
+        outputChannel?.invokeMethod("changed", currentOutput(am))
+    }
+
+    private fun currentOutput(am: AudioManager): Map<String, Any?> {
+        val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        fun kind(d: AudioDeviceInfo): String? = when (d.type) {
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_HEARING_AID -> "bluetooth"
+            AudioDeviceInfo.TYPE_USB_HEADSET -> "usb"
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired"
+            else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (d.type == AudioDeviceInfo.TYPE_BLE_HEADSET || d.type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+            ) "bluetooth" else null
+        }
+        // Le média part sur le Bluetooth en priorité, puis USB, puis la prise jack.
+        val order = listOf("bluetooth", "usb", "wired")
+        val best = outputs.mapNotNull { d -> kind(d)?.let { it to d } }.minByOrNull { order.indexOf(it.first) }
+            ?: return mapOf("kind" to "phone", "name" to null)
+        val name = best.second.productName?.toString()?.trim()
+        // Pour une prise jack, productName vaut souvent le modèle du téléphone : inutile.
+        val useful = name?.takeIf { it.isNotEmpty() && best.first == "bluetooth" && !it.equals(Build.MODEL, ignoreCase = true) }
+        return mapOf("kind" to best.first, "name" to useful)
+    }
+
+    override fun onDestroy() {
+        outputCallback?.let { (getSystemService(AUDIO_SERVICE) as AudioManager).unregisterAudioDeviceCallback(it) }
+        outputCallback = null
+        super.onDestroy()
     }
 
     /** false si aucune appli ne sait ouvrir l'intent (pas d'appli mail, pas de navigateur). */

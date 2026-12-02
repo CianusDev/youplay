@@ -1,5 +1,8 @@
 package com.example.sika_app
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -31,14 +34,40 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.MediaFormat
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** Downloader HTTP minimal pour NewPipeExtractor (calqué sur celui de NewPipe). */
-private class OkDownloader : Downloader() {
-    private val client = OkHttpClient.Builder().readTimeout(30, TimeUnit.SECONDS).build()
+private object OkDownloader : Downloader() {
+    // Délais bornés : une connexion morte ne bloque plus une recherche pendant 30 s ou plus.
+    // pingInterval détecte une connexion HTTP/2 coupée sans attendre la fin du délai de lecture.
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .pingInterval(10, TimeUnit.SECONDS)
+        .build()
 
-    override fun execute(request: Request): Response {
+    /**
+     * Changement de réseau (Wi-Fi ↔ données mobiles) : les connexions ouvertes restent liées à
+     * l'ancien réseau et les requêtes en cours y attendent jusqu'au délai maximal. On les ferme
+     * et on annule ces requêtes, qui sont aussitôt relancées (voir [execute]) sur le nouveau réseau.
+     */
+    fun onNetworkChanged() {
+        client.connectionPool.evictAll()
+        client.dispatcher.cancelAll()
+    }
+
+    override fun execute(request: Request): Response = try {
+        send(request)
+    } catch (e: IOException) {
+        // Une seule nouvelle tentative, sur une connexion neuve (requêtes de lecture sans effet de bord).
+        client.connectionPool.evictAll()
+        send(request)
+    }
+
+    private fun send(request: Request): Response {
         val body = request.dataToSend()?.toRequestBody()
         val builder = okhttp3.Request.Builder()
             .method(request.httpMethod(), body)
@@ -54,9 +83,7 @@ private class OkDownloader : Downloader() {
         }
     }
 
-    companion object {
-        const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
-    }
+    const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
 }
 
 /**
@@ -73,13 +100,14 @@ object NewPipeBridge {
         if (ready) return
         synchronized(this) {
             if (!ready) {
-                NewPipe.init(OkDownloader(), Localization("fr", "FR"), ContentCountry("FR"))
+                NewPipe.init(OkDownloader, Localization("fr", "FR"), ContentCountry("FR"))
                 ready = true
             }
         }
     }
 
-    fun register(messenger: BinaryMessenger) {
+    fun register(messenger: BinaryMessenger, context: Context) {
+        watchNetwork(context)
         MethodChannel(messenger, "sika/newpipe").setMethodCallHandler { call, result ->
             pool.execute {
                 try {
@@ -101,13 +129,41 @@ object NewPipeBridge {
         "searchArtists" -> searchArtists(call.argument<String>("query")!!)
         "artistTracks" -> artistTracks(call.argument<String>("name")!!, call.argument<String>("url"))
         "suggestions" -> yt.suggestionExtractor.suggestionList(call.argument<String>("query")!!).take(8)
-        "searchVideos" -> search(call.argument<String>("query")!!, YoutubeSearchQueryHandlerFactory.VIDEOS)
+        "searchVideos" -> search(call.argument<String>("query")!!, YoutubeSearchQueryHandlerFactory.VIDEOS).map { if (it["type"] == "stream") asSong(it) else it }
         "searchAlbums" -> searchAlbums(call.argument<String>("query")!!)
         "playlist" -> playlist(call.argument<String>("url")!!)
         "playlistAll" -> playlistAll(call.argument<String>("url")!!, call.argument<Int>("max") ?: 1000)
         "audioStream" -> audioStream(call.argument<String>("id")!!)
         "related" -> related(call.argument<String>("id")!!)
         else -> throw NotImplementedError()
+    }
+
+    /** Réseau par défaut du téléphone : à chaque bascule, on repart sur des connexions neuves. */
+    @Volatile private var watching = false
+
+    private fun watchNetwork(context: Context) {
+        if (watching) return // l'activité peut être recréée : un seul suivi pour toute l'appli
+        watching = true
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                private var current: Network? = null
+
+                override fun onAvailable(network: Network) {
+                    val previous = current
+                    current = network
+                    // Le 1er appel (à l'inscription) donne le réseau actuel : rien à fermer.
+                    if (previous != null && previous != network) OkDownloader.onNetworkChanged()
+                }
+
+                override fun onLost(network: Network) {
+                    if (current == network) {
+                        current = null
+                        OkDownloader.onNetworkChanged()
+                    }
+                }
+            })
+        }
     }
 
     // ------------------------------------------------------------------------
@@ -269,18 +325,36 @@ object NewPipeBridge {
 
     private val featRegex = Regex("""\s*[(\[]?\s*(?:ft\.?|feat\.?|featuring)\s+([^)\]]+?)\s*[)\]]?\s*$""", RegexOption.IGNORE_CASE)
 
+    /** Partie après un tiret qui désigne une version : « Remastered 2011 », « Radio Edit », « Live at… ». */
+    private val versionSuffix = Regex(
+        """^(\d{4}\s+)?(re-?master(ed)?|mono|stereo|(single|album|radio|extended|original|acoustic|live)\s+(version|edit|mix)|radio edit|extended|live\s+(at|from|in|à)\b|acoustic|acoustique|demo|version\b)""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /**
      * "Naza (ft. SDM) - Tout donner (Clip Officiel)" → artiste "Naza", titre "Tout donner (feat. SDM)".
      * "DAMSO - Impardonnable (Clip Officiel)" → artiste "DAMSO", titre "Impardonnable".
+     * "Bohemian Rhapsody - Remastered 2011" (Queen - Topic) → artiste "Queen", titre "Bohemian Rhapsody".
      */
     private fun asSong(m: Map<String, Any?>): Map<String, Any?> {
         val original = m["title"] as? String ?: ""
         var title = original.replace(noise, "").replace(trailingNoise, "").trim()
         var artist = m["artist"] as? String ?: ""
+        val topic = (m["uploader"] as? String ?: "").endsWith(" - Topic")
         val dash = Regex("""\s+[-–—|]\s+""").find(title)
         if (dash != null) {
-            artist = title.substring(0, dash.range.first).trim()
-            title = title.substring(dash.range.last + 1).trim()
+            val left = title.substring(0, dash.range.first).trim()
+            val right = title.substring(dash.range.last + 1).trim()
+            when {
+                // Suffixe de version : on le retire, l'artiste reste celui de la chaîne.
+                versionSuffix.containsMatchIn(right) -> title = left
+                // Chaîne « - Topic » (YouTube Music) : titre déjà propre, artiste = chaîne.
+                topic -> {}
+                else -> {
+                    artist = left
+                    title = right
+                }
+            }
         }
         // Invités : retirés du nom d'artiste et du titre, puis remis proprement en fin de titre.
         val feats = mutableListOf<String>()
@@ -303,7 +377,7 @@ object NewPipeBridge {
             "name" to info.name,
             "uploader" to info.uploaderName,
             "thumbnail" to best(info.thumbnails),
-            "items" to info.relatedItems.mapNotNull(::item),
+            "items" to info.relatedItems.mapNotNull(::songItem),
         )
     }
 
@@ -321,13 +395,13 @@ object NewPipeBridge {
             "name" to info.name,
             "uploader" to info.uploaderName,
             "thumbnail" to best(info.thumbnails),
-            "items" to items.take(max).mapNotNull(::item),
+            "items" to items.take(max).mapNotNull(::songItem),
             "truncated" to (page != null || items.size > max),
         )
     }
 
     private fun related(id: String): List<Map<String, Any?>> =
-        StreamInfo.getInfo(yt, watchUrl(id)).relatedItems.mapNotNull(::item)
+        StreamInfo.getInfo(yt, watchUrl(id)).relatedItems.mapNotNull(::songItem)
 
     /** Meilleur flux audio progressif (M4A de préférence : lu partout par ExoPlayer). */
     private fun audioStream(id: String): Map<String, Any?> {
@@ -344,6 +418,9 @@ object NewPipeBridge {
             "userAgent" to OkDownloader.USER_AGENT,
         )
     }
+
+    /** Vidéo vue comme un titre : artiste et titre séparés (radio, playlists, albums, imports). */
+    private fun songItem(i: InfoItem): Map<String, Any?>? = item(i)?.let { if (it["type"] == "stream") asSong(it) else it }
 
     private fun item(i: InfoItem): Map<String, Any?>? = when (i) {
         is StreamInfoItem -> mapOf(

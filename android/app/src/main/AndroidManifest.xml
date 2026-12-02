@@ -10,8 +10,6 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
     <!-- Mises à jour : ouvrir l'installateur avec l'APK téléchargé depuis les releases GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <!-- Nouvel identifiant : proposer de désinstaller l'ancienne YouPlay (com.example.sika_app) -->
-    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <application

@@ -122,7 +122,6 @@ class LibraryBackup {
   static Future<bool> openLegacy() async => await _ch.invokeMethod<bool>('openLegacy') ?? false;
 
   /// Ouvre la désinstallation de l'ancienne app (Android demande confirmation).
-  static Future<bool> uninstallLegacy() async => await _ch.invokeMethod<bool>('uninstallLegacy') ?? false;
 
   /// Nombre de sons téléchargés qui appartiennent à une autre app (lecture seule pour nous).
   static Future<int> foreignCount(List<String> paths) async => await _ch.invokeMethod<int>('foreign', {'paths': paths}) ?? 0;

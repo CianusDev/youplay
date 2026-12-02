@@ -49,6 +49,55 @@ void main() {
     expect(l?.id, 2);
   });
 
+  test('un suffixe de version n\'est pas pris pour le titre', () {
+    expect(LyricsApi.cleanTitle('Bohemian Rhapsody - Remastered 2011'), 'Bohemian Rhapsody');
+    expect(LyricsApi.cleanTitle('Take On Me - 2015 Remaster'), 'Take On Me');
+    expect(LyricsApi.cleanTitle('Blinding Lights - Radio Edit'), 'Blinding Lights');
+    expect(LyricsApi.parse('Queen - Topic', 'Bohemian Rhapsody - Remastered 2011'),
+        (artist: 'Queen - Topic', title: 'Bohemian Rhapsody'));
+  });
+
+  test('l\'artiste du titre remplace le nom de la chaîne (label, télé)', () {
+    expect(LyricsApi.parse('Trace TV', 'DAMSO - Impardonnable (Clip Officiel)'), (artist: 'DAMSO', title: 'Impardonnable'));
+  });
+
+  test('cherche avec l\'artiste lu dans le titre', () async {
+    final l = await api([rec(1, 'Damso', 'Impardonnable', 200)])
+        .fetch(artist: 'Universal Music', title: 'Damso - Impardonnable', duration: const Duration(seconds: 200));
+    expect(l?.id, 1);
+  });
+
+  test('un mot courant ne suffit pas à confondre deux artistes', () {
+    expect(LyricsApi.artistMatches('The Weeknd', 'The Kooks'), isFalse);
+    expect(LyricsApi.artistMatches('Lil Wayne', 'Lil Baby'), isFalse);
+    expect(LyricsApi.artistMatches('Damso, Hamza', 'Damso'), isTrue);
+    expect(LyricsApi.artistMatches('DAMSO', 'Damso'), isTrue);
+    expect(LyricsApi.artistMatches('Jul', 'Jul & SCH'), isTrue);
+    expect(LyricsApi.artistMatches('Ninho', 'Niska'), isFalse);
+  });
+
+  test('refuse un homonyme de titre chez un artiste qui partage « The »', () async {
+    final l = await api([rec(1, 'The Kooks', 'Naive', 203)])
+        .fetch(artist: 'The Weeknd', title: 'Naive', duration: const Duration(seconds: 210));
+    expect(l, isNull);
+  });
+
+  test('un enregistrement « Artiste – Titre (Clip) » compte comme titre exact', () async {
+    final l = await api([
+      rec(1, 'Fally Ipupa', 'Fally Ipupa – Formule 7 (Clip Officiel)', 200),
+      rec(2, 'Fally Ipupa', 'Formule 7 Remix', 200),
+    ]).fetch(artist: 'Fally Ipupa', title: 'Formule 7', duration: const Duration(seconds: 200));
+    expect(l?.id, 1);
+  });
+
+  test('une coupure réseau remonte en erreur (pas « indisponible » pour toujours)', () async {
+    final failing = LyricsApi(client: MockClient((_) async => throw http.ClientException('réseau coupé')));
+    await expectLater(
+      failing.fetch(artist: 'Damso', title: 'Feu de bois', duration: const Duration(seconds: 200)),
+      throwsA(isA<http.ClientException>()),
+    );
+  });
+
   test('indexAt applique bien un décalage', () {
     const l = Lyrics([LyricLine(Duration(seconds: 10), 'a'), LyricLine(Duration(seconds: 20), 'b')], synced: true);
     // clip avec 10 s d'intro : à 25 s de lecture, on est à 15 s des paroles -> ligne 0

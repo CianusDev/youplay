@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../state/audio_output.dart';
 import '../../state/download_manager.dart';
 import '../../state/library_store.dart';
 import '../../state/player_controller.dart';
@@ -21,6 +22,7 @@ class MiniPlayer extends ConsumerWidget {
     if (t == null) return const SizedBox.shrink();
     final liked = ref.watch(libraryProvider.select((s) => s.isLiked(t.id)));
     final offline = ref.watch(downloadsProvider.select((s) => s.offlineMode || s.isDownloaded(t.id)));
+    final output = ref.watch(audioOutputProvider);
     final pos = ref.watch(positionProvider).value ?? Duration.zero;
     final dur = ref.watch(durationProvider).value ?? t.duration;
     final ratio = dur.inMilliseconds <= 0 ? 0.0 : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
@@ -70,7 +72,7 @@ class MiniPlayer extends ConsumerWidget {
                                     ],
                                     Flexible(
                                       child: Text(
-                                        '${t.artist.name} · ${offline ? context.l10n.offlineBadge : context.l10n.thisDevice}',
+                                        '${t.artist.name} · ${offline ? context.l10n.offlineBadge : output.label(context.l10n)}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: SikaText.ui(12, color: SikaColors.textSoft),

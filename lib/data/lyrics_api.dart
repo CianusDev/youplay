@@ -55,11 +55,15 @@ class LyricsApi {
     required Duration duration,
     Set<int> exclude = const {},
   }) async {
-    final t = cleanTitle(title);
+    final parsed = parse(artist, title);
+    final t = parsed.title;
+    final a = parsed.artist;
+    // Artistes acceptés : celui lu dans le titre, et le nom de la chaîne s'il diffère.
+    final artists = {a, if (artist.trim().isNotEmpty) artist};
     Lyrics? done(Map<String, dynamic> rec) => _fromRecord(rec)?.withTrackDuration(duration);
     try {
       final exact = await _getJson(Uri.https('lrclib.net', '/api/get', {
-        'artist_name': artist,
+        'artist_name': a,
         'track_name': t,
         if (duration.inSeconds > 0) 'duration': '${duration.inSeconds}',
       }));
@@ -69,35 +73,90 @@ class LyricsApi {
       }
       final seen = <int>{};
       final pool = <Map<String, dynamic>>[];
-      for (final q in ['$artist $t', t]) {
+      for (final q in ['$a $t', t]) {
         final res = await _getJson(Uri.https('lrclib.net', '/api/search', {'q': q}));
         if (res is! List) continue;
         for (final r in res.cast<Map<String, dynamic>>()) {
           final id = r['id'] as int?;
           if (id != null && seen.add(id) && !exclude.contains(id)) pool.add(r);
         }
-        final best = _best(pool, artist: artist, title: t, duration: duration);
+        final best = _best(pool, artists: artists, title: t, duration: duration);
         if (best != null) return done(best);
       }
-    } catch (_) {
-      // Réseau indisponible ou réponse invalide : pas de paroles.
+    } on FormatException {
+      // Réponse illisible : pas de paroles.
     }
+    // Erreur réseau (coupure, changement de réseau, délai dépassé) : elle remonte, pour que les
+    // paroles soient recherchées à nouveau au lieu de rester « indisponibles ».
     return null;
   }
 
   Future<dynamic> _getJson(Uri uri) async {
     final res = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 10));
-    if (res.statusCode != 200) return null;
+    if (res.statusCode == 404) return null;
+    if (res.statusCode != 200) throw http.ClientException('LRCLIB ${res.statusCode}', uri);
     return jsonDecode(res.body);
   }
 
-  /// Retire « (Clip officiel) », « [Audio] », « feat. X », « Artiste - » etc.
-  static String cleanTitle(String title) {
-    var t = title.replaceAll(RegExp(r'\s*[\(\[][^\)\]]*[\)\]]'), '');
-    t = t.replaceAll(RegExp(r'\s+(feat\.?|ft\.?|featuring)\s+.*$', caseSensitive: false), '');
-    final dash = RegExp(r'^.+?\s+[-–—]\s+').firstMatch(t);
-    if (dash != null && t.length - dash.end > 1) t = t.substring(dash.end);
-    return t.trim().isEmpty ? title.trim() : t.trim();
+  static final _brackets = RegExp(r'\s*[\(\[][^\)\]]*[\)\]]');
+  static final _feat = RegExp(r'\s+(feat\.?|ft\.?|featuring)\s+.*$', caseSensitive: false);
+  static final _dash = RegExp(r'\s+[-–—]\s+');
+
+  /// Partie après un tiret qui désigne une version et non un titre :
+  /// « Bohemian Rhapsody - Remastered 2011 », « Song - Radio Edit », « Song - Live at Wembley ».
+  static final _version = RegExp(
+    r'^(\d{4}\s+)?(re-?master(ed)?|mono|stereo|(single|album|radio|extended|original|acoustic|live)\s+(version|edit|mix)|radio edit|extended|live\s+(at|from|in|à)\b|acoustic|acoustique|demo|version\b)',
+    caseSensitive: false,
+  );
+
+  static String _strip(String title) => title.replaceAll(_brackets, '').replaceAll(_feat, '').trim();
+
+  /// Sépare « Artiste - Titre » d'un titre YouTube :
+  /// - « Titre - Remastered 2011 » : on garde le titre, l'artiste ne change pas ;
+  /// - « Artiste - Titre » : la partie avant le tiret devient l'artiste recherché (le nom de chaîne
+  ///   est souvent un label ou une télé : « Trace TV », « Universal Music »).
+  static ({String artist, String title}) parse(String artist, String title) {
+    final t = _strip(title);
+    final dash = _dash.firstMatch(t);
+    if (dash == null) return (artist: artist.trim(), title: t.isEmpty ? title.trim() : t);
+    final left = t.substring(0, dash.start).trim();
+    final right = t.substring(dash.end).trim();
+    if (_version.hasMatch(right)) return (artist: artist.trim(), title: left);
+    if (right.length <= 1) return (artist: artist.trim(), title: t);
+    return (artist: left, title: right);
+  }
+
+  /// Titre à chercher : retire « (Clip officiel) », « [Audio] », « feat. X », « Artiste - », « - Remastered ».
+  static String cleanTitle(String title) => parse('', title).title;
+
+  /// Titre d'un enregistrement LRCLIB : on retire les suffixes de version, et « Artiste - »
+  /// seulement s'il s'agit bien de l'artiste de l'enregistrement (« Fally Ipupa – Formule 7 (Clip Officiel) »).
+  static String _recordTitle(String title, String artist) {
+    final t = _strip(title);
+    final dash = _dash.firstMatch(t);
+    if (dash != null) {
+      final left = t.substring(0, dash.start).trim(), right = t.substring(dash.end).trim();
+      if (_version.hasMatch(right)) return left;
+      if (right.isNotEmpty && artistMatches(left, artist)) return right;
+    }
+    return t.isEmpty ? title.trim() : t;
+  }
+
+  /// Mots trop courants pour identifier un artiste à eux seuls (« The Weeknd » ≠ « The Kooks »).
+  static const _commonWords = {
+    'the', 'lil', 'les', 'los', 'las', 'big', 'young', 'yung', 'little', 'and', 'feat', 'featuring',
+    'music', 'musique', 'official', 'officiel', 'band', 'boys', 'girls', 'gang', 'crew', 'records', 'topic', 'vevo',
+  };
+
+  /// Même artiste : nom contenu dans l'autre (mots entiers, « Damso, Hamza » ⊃ « Damso »),
+  /// ou un mot distinctif commun d'au moins 4 lettres.
+  static bool artistMatches(String a, String b) {
+    final na = _norm(a), nb = _norm(b);
+    if (na.isEmpty || nb.isEmpty) return false;
+    if (' $na '.contains(' $nb ') || ' $nb '.contains(' $na ')) return true;
+    bool distinct(String w) => w.length >= 4 && !_commonWords.contains(w);
+    final wb = nb.split(' ').where(distinct).toSet();
+    return na.split(' ').where(distinct).any(wb.contains);
   }
 
   static String _norm(String s) => s
@@ -116,22 +175,18 @@ class LyricsApi {
   /// - l'artiste doit correspondre, SAUF titre identique ET durée à ±3 s ;
   /// - au-delà de ±45 s d'écart de durée, c'est une autre version (live, remix, mix) : refusé.
   static Map<String, dynamic>? _best(List<Map<String, dynamic>> items,
-      {required String artist, required String title, required Duration duration}) {
-    final nt = _norm(title), na = _norm(artist);
-    final artistWords = na.split(' ').where((w) => w.length >= 3).toList();
+      {required Set<String> artists, required String title, required Duration duration}) {
+    final nt = _norm(title);
     Map<String, dynamic>? best;
     var bestScore = -1.0;
     for (final it in items) {
-      final ct = _norm(cleanTitle(it['trackName'] as String? ?? ''));
-      final ca = _norm(it['artistName'] as String? ?? '');
+      final ca = it['artistName'] as String? ?? '';
+      final ct = _norm(_recordTitle(it['trackName'] as String? ?? '', ca));
       if (ct.isEmpty || nt.isEmpty) continue;
       final titleExact = ct == nt;
       final titleOk = titleExact || (nt.length >= 5 && ct.length >= 5 && (ct.contains(nt) || nt.contains(ct)));
       if (!titleOk) continue;
-      // L'artiste YouTube vaut parfois « Damso, Hamza » ou une chaîne : on accepte un mot commun significatif.
-      final artistOk = ca.isNotEmpty &&
-          na.isNotEmpty &&
-          (ca.contains(na) || na.contains(ca) || artistWords.any((w) => ca.split(' ').contains(w)));
+      final artistOk = artists.any((a) => artistMatches(a, ca));
       final synced = (it['syncedLyrics'] as String?)?.trim().isNotEmpty == true;
       final plain = (it['plainLyrics'] as String?)?.trim().isNotEmpty == true;
       if (!synced && !plain) continue;

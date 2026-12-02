@@ -7,7 +7,6 @@
   "edit": "Edit",
   "offlineMode": "Offline mode",
   "offlineModeSubtitle": "Only play downloaded songs",
-  "settingsAbout": "YouPlay plays YouTube through NewPipeExtractor. Lyrics provided by LRCLIB. Your likes, playlists, history and downloads stay on this device.",
   "installedVersion": "Installed version",
   "versionLabel": "Version {version}",
   "@versionLabel": {
@@ -174,6 +173,9 @@
     }
   },
   "thisDevice": "This device",
+  "outputBluetooth": "Bluetooth device",
+  "outputWired": "Wired headphones",
+  "outputUsb": "USB headset",
   "percent": "{value}%",
   "@percent": {
     "placeholders": {
@@ -468,8 +470,6 @@
   "pauseAll": "Pause all",
   "downloadsEmpty": "Nothing here yet. Tap ↓ on a song or a playlist.",
   "removeFromDevice": "Remove from device",
-  "offlineOnSub": "On · only your downloads are played",
-  "offlineOffSub": "Off · streaming allowed",
   "smartDownload": "Smart download",
   "smartDownloadSub": "Keep your liked songs available offline",
   "storage": "Storage",
@@ -630,14 +630,13 @@
   "restoreTitle": "Restore this backup?",
   "restoreBody": "Your current library will be replaced, then YouPlay will restart.",
   "restoreAction": "Restore",
-  "migrateUninstall": "Uninstall",
   "migrateNewTitle": "Welcome to the new YouPlay",
   "migrateNewBody": "The old YouPlay is still on this phone. To bring over your library: open it, go to Settings › Backup › Export to a file, then come back here: Settings › Backup › Restore.",
   "adoptTitle": "Your downloaded songs",
   "adoptBody": "They were downloaded by another YouPlay install, so Android keeps them read-only. To organise and delete them, YouPlay will copy them, and Android will ask you to allow deleting the original files.",
   "adoptAction": "Continue",
   "migrateDoneTitle": "Library transferred",
-  "migrateNewDoneBody": "Everything is here. You can now uninstall the old YouPlay.",
+  "migrateNewDoneBody": "Everything is here. You can now uninstall the old YouPlay (long-press its icon › Uninstall).",
   "updateNewAppNote": "This version installs next to the old one (new app ID, for free-software app stores). Your library is transferred right after.",
   "migrateOpenLegacy": "Open old app",
   "migrateOpenLegacyAction": "Open the old YouPlay to export",

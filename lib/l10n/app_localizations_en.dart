@@ -30,10 +30,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineModeSubtitle => 'Only play downloaded songs';
 
   @override
-  String get settingsAbout =>
-      'YouPlay plays YouTube through NewPipeExtractor. Lyrics provided by LRCLIB. Your likes, playlists, history and downloads stay on this device.';
-
-  @override
   String get installedVersion => 'Installed version';
 
   @override
@@ -291,6 +287,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get thisDevice => 'This device';
+
+  @override
+  String get outputBluetooth => 'Bluetooth device';
+
+  @override
+  String get outputWired => 'Wired headphones';
+
+  @override
+  String get outputUsb => 'USB headset';
 
   @override
   String percent(int value) {
@@ -843,12 +848,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get removeFromDevice => 'Remove from device';
 
   @override
-  String get offlineOnSub => 'On · only your downloads are played';
-
-  @override
-  String get offlineOffSub => 'Off · streaming allowed';
-
-  @override
   String get smartDownload => 'Smart download';
 
   @override
@@ -1100,9 +1099,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreAction => 'Restore';
 
   @override
-  String get migrateUninstall => 'Uninstall';
-
-  @override
   String get migrateNewTitle => 'Welcome to the new YouPlay';
 
   @override
@@ -1124,7 +1120,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get migrateNewDoneBody =>
-      'Everything is here. You can now uninstall the old YouPlay.';
+      'Everything is here. You can now uninstall the old YouPlay (long-press its icon › Uninstall).';
 
   @override
   String get updateNewAppNote =>

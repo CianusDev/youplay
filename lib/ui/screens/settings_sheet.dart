@@ -55,6 +55,16 @@ class _SettingsSheet extends ConsumerWidget {
               ),
             if (DownloadManager.supported)
               _Row(
+                title: l.smartDownload,
+                subtitle: l.smartDownloadSub,
+                trailing: SikaSwitch(
+                  value: dl.smartDownload,
+                  label: l.smartDownload,
+                  onChanged: (v) => ref.read(downloadsProvider.notifier).setSmart(v, liked: ref.read(libraryProvider).likedTracks),
+                ),
+              ),
+            if (DownloadManager.supported)
+              _Row(
                 title: l.saveMobileData,
                 subtitle: l.saveMobileDataSub,
                 trailing: SikaSwitch(value: dl.wifiOnly, label: l.saveMobileData, onChanged: ref.read(downloadsProvider.notifier).setWifiOnly),
@@ -72,15 +82,6 @@ class _SettingsSheet extends ConsumerWidget {
             ),
             if (DownloadManager.supported) const _AutoUpdateRow(),
             if (DownloadManager.supported) const _UpdateRow(),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: SikaColors.surface2, borderRadius: BorderRadius.circular(SikaRadius.lg)),
-              child: Text(
-                l.settingsAbout,
-                style: SikaText.ui(13, color: SikaColors.textSoft, height: 1.5),
-              ),
-            ),
           ],
         ),
       ),

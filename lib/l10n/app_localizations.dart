@@ -140,12 +140,6 @@ abstract class AppLocalizations {
   /// **'Only play downloaded songs'**
   String get offlineModeSubtitle;
 
-  /// No description provided for @settingsAbout.
-  ///
-  /// In en, this message translates to:
-  /// **'YouPlay plays YouTube through NewPipeExtractor. Lyrics provided by LRCLIB. Your likes, playlists, history and downloads stay on this device.'**
-  String get settingsAbout;
-
   /// No description provided for @installedVersion.
   ///
   /// In en, this message translates to:
@@ -583,6 +577,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This device'**
   String get thisDevice;
+
+  /// No description provided for @outputBluetooth.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluetooth device'**
+  String get outputBluetooth;
+
+  /// No description provided for @outputWired.
+  ///
+  /// In en, this message translates to:
+  /// **'Wired headphones'**
+  String get outputWired;
+
+  /// No description provided for @outputUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'USB headset'**
+  String get outputUsb;
 
   /// No description provided for @percent.
   ///
@@ -1556,18 +1568,6 @@ abstract class AppLocalizations {
   /// **'Remove from device'**
   String get removeFromDevice;
 
-  /// No description provided for @offlineOnSub.
-  ///
-  /// In en, this message translates to:
-  /// **'On · only your downloads are played'**
-  String get offlineOnSub;
-
-  /// No description provided for @offlineOffSub.
-  ///
-  /// In en, this message translates to:
-  /// **'Off · streaming allowed'**
-  String get offlineOffSub;
-
   /// No description provided for @smartDownload.
   ///
   /// In en, this message translates to:
@@ -1988,12 +1988,6 @@ abstract class AppLocalizations {
   /// **'Restore'**
   String get restoreAction;
 
-  /// No description provided for @migrateUninstall.
-  ///
-  /// In en, this message translates to:
-  /// **'Uninstall'**
-  String get migrateUninstall;
-
   /// No description provided for @migrateNewTitle.
   ///
   /// In en, this message translates to:
@@ -2033,7 +2027,7 @@ abstract class AppLocalizations {
   /// No description provided for @migrateNewDoneBody.
   ///
   /// In en, this message translates to:
-  /// **'Everything is here. You can now uninstall the old YouPlay.'**
+  /// **'Everything is here. You can now uninstall the old YouPlay (long-press its icon › Uninstall).'**
   String get migrateNewDoneBody;
 
   /// No description provided for @updateNewAppNote.

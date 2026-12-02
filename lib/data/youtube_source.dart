@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
@@ -42,6 +43,12 @@ class YtSearch {
 class YoutubeSource {
   static const _ch = MethodChannel('sika/newpipe');
   static bool get supported => !kIsWeb && Platform.isAndroid;
+
+  YoutubeSource() {
+    // Les URL audio YouTube sont liées à l'adresse IP : après un changement de réseau, celles
+    // déjà résolues (titre suivant préchargé) seraient refusées. On les oublie.
+    if (supported) Connectivity().onConnectivityChanged.listen((_) => _cache.clear(), onError: (_) {});
+  }
 
   final _cache = <String, ResolvedStream>{};
 

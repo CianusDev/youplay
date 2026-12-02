@@ -30,10 +30,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get offlineModeSubtitle => 'Ne lire que les titres téléchargés';
 
   @override
-  String get settingsAbout =>
-      'YouPlay lit YouTube via NewPipeExtractor. Paroles fournies par LRCLIB. Tes likes, playlists, historique et téléchargements restent sur cet appareil.';
-
-  @override
   String get installedVersion => 'Version installée';
 
   @override
@@ -293,6 +289,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get thisDevice => 'Cet appareil';
+
+  @override
+  String get outputBluetooth => 'Appareil Bluetooth';
+
+  @override
+  String get outputWired => 'Écouteurs filaires';
+
+  @override
+  String get outputUsb => 'Casque USB';
 
   @override
   String percent(int value) {
@@ -847,12 +852,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get removeFromDevice => 'Supprimer de l\'appareil';
 
   @override
-  String get offlineOnSub => 'Activé · seuls tes téléchargements sont lus';
-
-  @override
-  String get offlineOffSub => 'Désactivé · streaming autorisé';
-
-  @override
   String get smartDownload => 'Téléchargement intelligent';
 
   @override
@@ -1107,9 +1106,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get restoreAction => 'Restaurer';
 
   @override
-  String get migrateUninstall => 'Désinstaller';
-
-  @override
   String get migrateNewTitle => 'Bienvenue dans la nouvelle YouPlay';
 
   @override
@@ -1131,7 +1127,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get migrateNewDoneBody =>
-      'Tout est là. Tu peux maintenant désinstaller l\'ancienne YouPlay.';
+      'Tout est là. Tu peux maintenant désinstaller l\'ancienne YouPlay (appui long sur son icône › Désinstaller).';
 
   @override
   String get updateNewAppNote =>

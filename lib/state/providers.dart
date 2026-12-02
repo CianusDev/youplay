@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -100,9 +101,18 @@ class LyricsPrefs extends Notifier<LyricsPrefsState> {
 
 final lyricsPrefsProvider = NotifierProvider<LyricsPrefs, LyricsPrefsState>(LyricsPrefs.new);
 
-final lyricsProvider = FutureProvider.family((ref, LyricsKey k) {
+/// Émet à chaque changement de réseau (Wi-Fi ↔ données mobiles, coupure, retour).
+final networkChangesProvider = StreamProvider<List<ConnectivityResult>>((ref) => Connectivity().onConnectivityChanged);
+
+final lyricsProvider = FutureProvider.family<Lyrics?, LyricsKey>((ref, LyricsKey k) async {
   final rejected = ref.watch(lyricsPrefsProvider.select((s) => s.rejected[k.trackId] ?? const <int>[]));
-  return ref.watch(lyricsApiProvider).fetch(artist: k.artist, title: k.title, duration: k.duration, exclude: rejected.toSet());
+  try {
+    return await ref.watch(lyricsApiProvider).fetch(artist: k.artist, title: k.title, duration: k.duration, exclude: rejected.toSet());
+  } catch (_) {
+    // Échec réseau : nouvelle recherche dès que la connexion change ou revient.
+    if (ref.mounted) ref.listen(networkChangesProvider, (_, _) => ref.invalidateSelf());
+    rethrow;
+  }
 });
 
 /// Décalage des paroles d'un titre (positif = paroles retardées).

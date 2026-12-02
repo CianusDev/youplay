@@ -60,12 +60,6 @@ class LibraryTransfer(private val activity: Activity) {
                     intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { activity.startActivity(it) }
                     result.success(intent != null)
                 }
-                // Android demande confirmation.
-                "uninstallLegacy" -> {
-                    val ok = legacyInstalled()
-                    if (ok) activity.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$LEGACY_ID")))
-                    result.success(ok)
-                }
                 "foreign" -> result.success(foreign(call.argument<List<String>>("paths")!!).size)
                 "adopt" -> adopt(call.argument<List<String>>("paths")!!, result)
                 "restart" -> {

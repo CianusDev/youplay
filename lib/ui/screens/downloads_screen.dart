@@ -4,13 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
 import '../../state/download_manager.dart';
-import '../../state/library_store.dart';
 import '../../theme/sika_tokens.dart';
 import '../components/common.dart';
 import '../components/rows.dart';
 import '../components/sika_chip.dart';
 import '../components/sika_icon.dart';
-import '../components/sika_switch.dart';
 import 'settings_sheet.dart';
 
 List<String> _chips(AppLocalizations l) => [l.chipAll, l.chipPlaylists, l.chipAlbums, l.chipPodcasts];
@@ -135,7 +133,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               child: EmptyState(context.l10n.downloadsWebOnly),
             )
           else ...[
-            _SettingsCard(dl: dl),
             _Storage(dl: dl),
             Padding(
               padding: const EdgeInsets.only(top: 22),
@@ -195,74 +192,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             const SizedBox(height: 8),
           ]),
         ));
-  }
-}
-
-class _SettingsCard extends ConsumerWidget {
-  const _SettingsCard({required this.dl});
-  final DownloadsState dl;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mgr = ref.read(downloadsProvider.notifier);
-    final on = dl.offlineMode;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: SikaColors.surface, borderRadius: BorderRadius.circular(SikaRadius.xl)),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: on ? SikaColors.yellow : SikaColors.surface2, borderRadius: BorderRadius.circular(SikaRadius.md)),
-                alignment: Alignment.center,
-                child: SikaIcon('wifi-off', size: 22, color: on ? SikaColors.onYellow : SikaColors.yellow),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(context.l10n.offlineMode, style: SikaText.ui(15, w: FontWeight.w800)),
-                    const SizedBox(height: 2),
-                    Text(
-                      on ? context.l10n.offlineOnSub : context.l10n.offlineOffSub,
-                      style: SikaText.meta,
-                    ),
-                  ],
-                ),
-              ),
-              SikaSwitch(value: on, label: context.l10n.offlineMode, onChanged: mgr.setOffline),
-            ],
-          ),
-          const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Divider(height: 1, color: SikaColors.surface2)),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(context.l10n.smartDownload, style: SikaText.ui(14, w: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(context.l10n.smartDownloadSub, style: SikaText.meta),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              SikaSwitch(
-                value: dl.smartDownload,
-                label: context.l10n.smartDownload,
-                onChanged: (v) => mgr.setSmart(v, liked: ref.read(libraryProvider).likedTracks),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 }
 

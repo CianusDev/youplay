@@ -48,9 +48,8 @@ Future<bool> runMigration(BuildContext context) async {
     }
     if (info.legacyInstalled && context.mounted) {
       shown = true;
-      if (await _ask(context, l.migrateDoneTitle, l.migrateNewDoneBody, l.migrateUninstall)) {
-        await LibraryBackup.uninstallLegacy();
-      }
+      // Désinstallation manuelle : l'appli ne demande plus la permission de supprimer d'autres applis.
+      await _ask(context, l.migrateDoneTitle, l.migrateNewDoneBody, l.ok, single: true);
     }
     return shown;
   }
@@ -76,7 +75,7 @@ Future<bool> autoUpdateAllowed(BuildContext context) async {
   return yes;
 }
 
-Future<bool> _ask(BuildContext context, String title, String body, String action, {String? dismiss}) async {
+Future<bool> _ask(BuildContext context, String title, String body, String action, {String? dismiss, bool single = false}) async {
   final l = context.l10n;
   final ok = await showDialog<bool>(
     context: context,
@@ -87,10 +86,11 @@ Future<bool> _ask(BuildContext context, String title, String body, String action
       title: Text(title, style: SikaText.display(20, w: FontWeight.w800)),
       content: Text(body, style: SikaText.ui(14, color: SikaColors.textSoft, height: 1.45)),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(dismiss ?? l.later, style: SikaText.ui(14, w: FontWeight.w700, color: SikaColors.textMuted)),
-        ),
+        if (!single)
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(dismiss ?? l.later, style: SikaText.ui(14, w: FontWeight.w700, color: SikaColors.textMuted)),
+          ),
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(true),
           child: Text(action, style: SikaText.ui(14, w: FontWeight.w800, color: SikaColors.yellow)),
